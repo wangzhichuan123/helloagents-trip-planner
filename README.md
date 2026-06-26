@@ -1,212 +1,227 @@
-# HelloAgents智能旅行助手 🌍✈️
+# HelloAgents Trip Planner
 
-基于HelloAgents框架构建的智能旅行规划助手,集成高德地图MCP服务,提供个性化的旅行计划生成。
+[English](./README.md) | [中文](./README_ZH.md)
 
-## ✨ 功能特点
+An enhanced travel planning app built on top of the Hello-Agents open-source project, with recommendation discovery, Xiaohongshu-powered inspiration, clickable note tracing, and source-aware image fallback.
 
-- 🤖 **AI驱动的旅行规划**: 基于HelloAgents框架的SimpleAgent,智能生成详细的多日旅程
-- 🗺️ **高德地图集成**: 通过MCP协议接入高德地图服务,支持景点搜索、路线规划、天气查询
-- 🧠 **智能工具调用**: Agent自动调用高德地图MCP工具,获取实时POI、路线和天气信息
-- 🎨 **现代化前端**: Vue3 + TypeScript + Vite,响应式设计,流畅的用户体验
-- 📱 **完整功能**: 包含住宿、交通、餐饮和景点游览时间推荐
+If this project helps you or inspires your work, please consider giving it a Star.
 
-## 🏗️ 技术栈
+Suggested GitHub description:
+`An enhanced Hello-Agents travel planner with recommendation discovery, Xiaohongshu inspiration, clickable source tracing, and map-based itinerary generation.`
 
-### 后端
-- **框架**: HelloAgents (基于SimpleAgent)
-- **API**: FastAPI
-- **MCP工具**: amap-mcp-server (高德地图)
-- **LLM**: 支持多种LLM提供商(OpenAI, DeepSeek等)
+## Overview
 
-### 前端
-- **框架**: Vue 3 + TypeScript
-- **构建工具**: Vite
-- **UI组件库**: Ant Design Vue
-- **地图服务**: 高德地图 JavaScript API
-- **HTTP客户端**: Axios
+This project is a secondary development based on the Hello-Agents open-source project. It keeps the original agent-driven trip planning workflow, then extends it into a more complete travel product experience with inspiration discovery, recommendation browsing, Xiaohongshu-powered context, and clickable source tracing.
 
-## 📁 项目结构
+## What is improved compared with the original version
 
-```
+1. Added a dedicated Recommendation Explorer page based on recommendation search and Xiaohongshu notes, with clickable source links.
+2. Added a featured destinations panel on the right side of the home page so users can start from inspiration before filling the planner form.
+3. Added Xiaohongshu note context into the trip generation flow itself, and exposed clickable reference tracing in the final result page.
+
+## Key features
+
+- Agent-based trip planning built on Hello-Agents
+- AMap-backed map context and itinerary visualization
+- Recommendation discovery with `local`, `xiaohongshu`, and `hybrid` modes
+- Streaming trip generation with a visible progress bar and step-by-step status updates
+- Clickable Xiaohongshu note references in the generated result
+- Popular destinations panel on the home page
+- Fallback from Unsplash to Xiaohongshu cover images when external image search fails
+- Vue 3 + TypeScript frontend and FastAPI backend
+
+## Screenshots
+
+### Home page
+
+![Home page](./docs/screenshots/home.png)
+
+### Recommendation Explorer
+
+![Recommendation Explorer](./docs/screenshots/recommendations.png)
+
+### Streaming generation progress
+
+The planner includes a visible progress bar, step states, and processing logs while the itinerary is being generated.
+
+![Generation progress](./docs/screenshots/progress.png)
+
+### Result page
+
+![Result page top](./docs/screenshots/result-top.png)
+
+![Result page bottom](./docs/screenshots/result-bottom.png)
+
+## Deployment references
+
+This project’s setup and deployment ideas mainly reference:
+
+- [datawhalechina/hello-agents](https://github.com/datawhalechina/hello-agents)
+  - for the agent-oriented project structure and environment-driven runtime setup
+- [jackwener/xiaohongshu-cli](https://github.com/jackwener/xiaohongshu-cli)
+  - for Xiaohongshu CLI installation, login, and note search integration
+
+## Required API keys
+
+You should prepare the following API keys before deployment:
+
+- LLM API key
+  - such as OpenAI, DeepSeek, or any other compatible provider
+- AMap Web Service Key
+  - create one at [https://console.amap.com/](https://console.amap.com/)
+- Unsplash Access Key
+  - create one at [https://unsplash.com/developers](https://unsplash.com/developers)
+
+Optional but recommended:
+
+- AMap Web JS Key
+  - used by the frontend map view
+- Xiaohongshu CLI login session
+  - required if you want Xiaohongshu search and reference integration to work
+
+## Project structure
+
+```text
 helloagents-trip-planner/
-├── backend/                    # 后端服务
+├── backend/
 │   ├── app/
-│   │   ├── agents/            # Agent实现
-│   │   │   └── trip_planner_agent.py
-│   │   ├── api/               # FastAPI路由
-│   │   │   ├── main.py
-│   │   │   └── routes/
-│   │   │       ├── trip.py
-│   │   │       └── map.py
-│   │   ├── services/          # 服务层
-│   │   │   ├── amap_service.py
-│   │   │   └── llm_service.py
-│   │   ├── models/            # 数据模型
-│   │   │   └── schemas.py
-│   │   └── config.py          # 配置管理
-│   ├── requirements.txt
+│   │   ├── agents/
+│   │   ├── api/
+│   │   ├── data/
+│   │   ├── models/
+│   │   └── services/
 │   ├── .env.example
-│   └── .gitignore
-├── frontend/                   # 前端应用
+│   ├── requirements.txt
+│   └── run.py
+├── frontend/
 │   ├── src/
-│   │   ├── components/        # Vue组件
-│   │   ├── services/          # API服务
-│   │   ├── types/             # TypeScript类型
-│   │   └── views/             # 页面视图
+│   │   ├── services/
+│   │   ├── types/
+│   │   └── views/
+│   ├── .env.example
 │   ├── package.json
 │   └── vite.config.ts
 └── README.md
 ```
 
-## 🚀 快速开始
+## Example local deployment
 
-### 前提条件
+### 1. Prerequisites
 
 - Python 3.10+
 - Node.js 16+
-- 高德地图API密钥 (Web服务API和Web端(JS API))
-- LLM API密钥 (OpenAI/DeepSeek等)
+- AMap API keys
+- LLM API key
+- Xiaohongshu CLI login if Xiaohongshu search is enabled
 
-### 后端安装
+### 2. Install Xiaohongshu CLI
 
-1. 进入后端目录
+Example with `uv`:
+
+```bash
+uv tool install xiaohongshu-cli
+```
+
+Or with `pipx`:
+
+```bash
+pipx install xiaohongshu-cli
+```
+
+Then log in:
+
+```bash
+xhs login --qrcode
+```
+
+### 3. Backend setup
+
 ```bash
 cd backend
-```
-
-2. 创建虚拟环境
-```bash
-python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
-```
-
-3. 安装依赖
-```bash
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
-```
-
-4. 配置环境变量
-```bash
 cp .env.example .env
-# 编辑.env文件,填入你的API密钥
 ```
 
-5. 启动后端服务
+Example `backend/.env`:
+
+```env
+AMAP_API_KEY=your_amap_web_service_key
+LLM_API_KEY=your_llm_api_key
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_MODEL_ID=gpt-4o-mini
+UNSPLASH_ACCESS_KEY=your_unsplash_access_key
+UNSPLASH_SECRET_KEY=your_unsplash_secret_key
+XIAOHONGSHU_PROVIDER=xiaohongshu-cli
+XIAOHONGSHU_RESULT_LIMIT=6
+XIAOHONGSHU_TIMEOUT_SECONDS=25
+HOST=0.0.0.0
+PORT=8000
+DEBUG=false
+```
+
+Start the backend:
+
 ```bash
-uvicorn app.api.main:app --reload --host 0.0.0.0 --port 8000
+python run.py
 ```
 
-### 前端安装
+### 4. Frontend setup
 
-1. 进入前端目录
 ```bash
 cd frontend
-```
-
-2. 安装依赖
-```bash
 npm install
-```
-
-3. 配置环境变量
-```bash
-# 创建.env文件, 填入高德地图Web API Key 和 Web端JS API Key
 cp .env.example .env
 ```
 
-4. 启动开发服务器
+Example `frontend/.env`:
+
+```env
+VITE_API_BASE_URL=http://localhost:8000
+VITE_AMAP_WEB_JS_KEY=your_amap_web_js_key
+```
+
+Start the frontend:
+
 ```bash
 npm run dev
 ```
 
-5. 打开浏览器访问 `http://localhost:5173`
+Open:
 
-## 📝 使用指南
-
-1. 在首页填写旅行信息:
-   - 目的地城市
-   - 旅行日期和天数
-   - 交通方式偏好
-   - 住宿偏好
-   - 旅行风格标签
-
-2. 点击"生成旅行计划"按钮
-
-3. 系统将:
-   - 调用HelloAgents Agent生成初步计划
-   - Agent自动调用高德地图MCP工具搜索景点
-   - Agent获取天气信息和路线规划
-   - 整合所有信息生成完整行程
-
-4. 查看结果:
-   - 每日详细行程
-   - 景点信息与地图标记
-   - 交通路线规划
-   - 天气预报
-   - 餐饮推荐
-
-## 🔧 核心实现
-
-### HelloAgents Agent集成
-
-```python
-from hello_agents import SimpleAgent, HelloAgentsLLM
-from hello_agents.tools import MCPTool
-
-# 创建高德地图MCP工具
-amap_tool = MCPTool(
-    name="amap",
-    server_command=["uvx", "amap-mcp-server"],
-    env={"AMAP_MAPS_API_KEY": "your_api_key"},
-    auto_expand=True
-)
-
-# 创建旅行规划Agent
-agent = SimpleAgent(
-    name="旅行规划助手",
-    llm=HelloAgentsLLM(),
-    system_prompt="你是一个专业的旅行规划助手..."
-)
-
-# 添加工具
-agent.add_tool(amap_tool)
+```text
+http://localhost:5173
 ```
 
-### MCP工具调用
+## Main user flows
 
-Agent可以自动调用以下高德地图MCP工具:
-- `maps_text_search`: 搜索景点POI
-- `maps_weather`: 查询天气
-- `maps_direction_walking_by_address`: 步行路线规划
-- `maps_direction_driving_by_address`: 驾车路线规划
-- `maps_direction_transit_integrated_by_address`: 公共交通路线规划
+### Recommendation discovery
 
-## 📄 API文档
+- Search by city, preferences, budget level, and travel companions
+- Switch between `local`, `xiaohongshu`, and `hybrid`
+- Open source links directly from recommendation cards
 
-启动后端服务后,访问 `http://localhost:8000/docs` 查看完整的API文档。
+### Home-page inspiration
 
-主要端点:
-- `POST /api/trip/plan` - 生成旅行计划
-- `GET /api/map/poi` - 搜索POI
-- `GET /api/map/weather` - 查询天气
-- `POST /api/map/route` - 规划路线
+- Browse featured mainstream destinations from the right-side panel
+- Add a destination directly into the planner form
 
-## 🤝 贡献指南
+### Trip generation with source tracing
 
-欢迎提交Pull Request或Issue!
+- Generate a trip plan with map context plus Xiaohongshu inspiration
+- Watch the generation progress in real time with a progress bar and staged updates
+- View clickable reference cards in the final result page
+- Jump to the original Xiaohongshu notes from the result page
 
-## 📜 开源协议
+## Notes
 
-CC BY-NC-SA 4.0
+- Local `.env` files, caches, databases, build outputs, and `node_modules` are ignored from Git.
+- When Unsplash search fails, the backend can fall back to Xiaohongshu cover images for safer visual display.
 
-## 🙏 致谢
+## Acknowledgements
 
-- [HelloAgents](https://github.com/datawhalechina/Hello-Agents) - 智能体教程
-- [HelloAgents框架](https://github.com/jjyaoao/HelloAgents) - 智能体框架
-- [高德地图开放平台](https://lbs.amap.com/) - 地图服务
-- [amap-mcp-server](https://github.com/sugarforever/amap-mcp-server) - 高德地图MCP服务器
-
----
-
-**HelloAgents智能旅行助手** - 让旅行计划变得简单而智能 🌈
-
+- [datawhalechina/hello-agents](https://github.com/datawhalechina/hello-agents)
+- [jackwener/xiaohongshu-cli](https://github.com/jackwener/xiaohongshu-cli)
+- [sugarforever/amap-mcp-server](https://github.com/sugarforever/amap-mcp-server)
+- [AMap Open Platform](https://lbs.amap.com/)
