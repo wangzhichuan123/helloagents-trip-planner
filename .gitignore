@@ -1,0 +1,40 @@
+.DS_Store
+
+# Local environment files
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+
+# Local tooling and caches
+.understand-anything/
+.idea/
+.vscode/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local databases and secrets
+*.db
+*.sqlite
+*.sqlite3
+*.pem
+*.key
+*.p12
+*.crt
