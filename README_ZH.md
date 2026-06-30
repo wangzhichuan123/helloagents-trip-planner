@@ -30,6 +30,83 @@
 - Unsplash 图片失败时可回退到小红书封面图
 - 前后端分离：FastAPI + Vue 3 + TypeScript
 
+## 性能优化
+
+本版本同时做了前端首屏优化和后端规划流程优化。
+
+### 前端
+
+- 对 `Home`、`Recommendation`、`Result` 做路由级代码拆分。
+- 结果页重型依赖按需加载，包括高德地图 JS API、`html2canvas` 和 `jsPDF`。
+- 结果页不再等待所有景点图片加载完成后才初始化地图。
+- Ant Design Vue 改为按使用组件注册，不再全量 `app.use(Antd)`。
+- Vite 手动拆包，将 `vue-vendor`、`antd`、`amap`、`export` 和共享 `vendor` 拆开。
+
+本地生产构建测量结果：
+
+| 指标 | 优化前 | 优化后 |
+| --- | ---: | ---: |
+| 最大首屏 JS 包 | 2,214.17 kB / gzip 682.45 kB | 拆分为路由包和 vendor 包 |
+| 首屏入口 JS | 2,214.17 kB / gzip 682.45 kB | 约 2.72 kB / gzip 1.35 kB |
+| 本地生产预览加载时间 | 原始版本未跑同条件基准 | 本地 5 次平均 818 ms |
+
+说明：加载时间来自本机 `vite preview`，不是 Lighthouse 或真实线上网络结果。
+
+### 后端
+
+- 将规划前置上下文收集改为并行执行：
+  - 景点检索
+  - 小红书灵感检索
+  - 天气查询
+  - 酒店/住宿区域查询
+- 每个地图相关 Agent 使用独立的高德 MCP 工具实例，避免并发时共享工具互相影响。
+- 流式日志中加入各阶段耗时，便于观察真实请求性能。
+
+使用稳定 mock 延迟的本地基准：
+
+| 上下文收集方式 | 耗时 |
+| --- | ---: |
+| 串行 | 4.115 s |
+| 并行 | 1.208 s |
+| 加速比 | 3.41x |
+
+## 整体架构
+
+```mermaid
+flowchart LR
+  U["用户"] --> FE["Vue 3 前端"]
+
+  FE --> H["首页<br/>目的地、日期、偏好填写"]
+  FE --> R["推荐地点探索页<br/>本地库 + 小红书 + 混合搜索"]
+  FE --> OUT["结果页<br/>地图、预算、参考来源、每日行程"]
+
+  FE --> API["frontend/src/services/api.ts"]
+
+  API --> TRIP["/api/trip/plan/stream<br/>流式生成旅行计划"]
+  API --> POI["/api/poi/recommendations<br/>地点推荐"]
+  API --> PHOTO["/api/poi/photo<br/>封面图兜底"]
+  API --> MAP["/api/map/*<br/>地图、天气、路线"]
+
+  TRIP --> AGENT["MultiAgentTripPlanner"]
+  AGENT --> A1["景点 Agent<br/>检索景点"]
+  AGENT --> A2["天气 Agent<br/>查询天气"]
+  AGENT --> A3["住宿 Agent<br/>推荐住宿区域"]
+  AGENT --> A4["规划 Agent<br/>整合生成行程"]
+
+  AGENT --> XHS["小红书服务<br/>旅行灵感和参考笔记"]
+  POI --> STORE["SQLite 本地推荐库"]
+  POI --> XHS
+  PHOTO --> UNSPLASH["Unsplash 图片搜索"]
+  PHOTO --> XHS_COVER["小红书封面兜底"]
+
+  A1 --> AMAP["高德地图 MCP"]
+  A2 --> AMAP
+  A3 --> AMAP
+  MAP --> AMAP
+
+  A4 --> LLM["LLM Provider<br/>OpenAI / DeepSeek / 兼容接口"]
+```
+
 ## 界面截图
 
 ### 首页
@@ -43,8 +120,6 @@
 ### 流式生成进度
 
 生成旅行计划时，页面会展示可见的进度条、阶段步骤和处理日志。
-
-![流式生成进度](./docs/screenshots/progress.png)
 
 ### 结果页
 

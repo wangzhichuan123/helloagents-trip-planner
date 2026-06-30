@@ -1,0 +1,319 @@
+:root {
+  --sketch-ink: #172033;
+  --sketch-muted: #687184;
+  --sketch-paper: #fffaf0;
+  --sketch-paper-deep: #f5ead6;
+  --sketch-line: rgba(23, 32, 51, 0.22);
+  --sketch-blue: #8ecae6;
+  --sketch-yellow: #ffd166;
+  --sketch-green: #b8e0c8;
+  --sketch-red: #f4a7a2;
+  --sketch-shadow: 8px 10px 0 rgba(23, 32, 51, 0.09);
+  --sketch-font: "Kaiti SC", "STKaiti", "Bradley Hand", "Comic Sans MS", cursive;
+  --readable-font: "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  --number-font: "DIN Alternate", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+}
+
+html,
+body,
+#app {
+  background: var(--sketch-paper);
+}
+
+body {
+  color: var(--sketch-ink);
+  background:
+    linear-gradient(90deg, rgba(23, 32, 51, 0.045) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(23, 32, 51, 0.045) 1px, transparent 1px),
+    radial-gradient(circle at 14% 10%, rgba(255, 209, 102, 0.3), transparent 24%),
+    radial-gradient(circle at 88% 18%, rgba(142, 202, 230, 0.28), transparent 26%),
+    var(--sketch-paper);
+  background-size: 28px 28px, 28px 28px, auto, auto, auto;
+}
+
+#app,
+.ant-typography,
+.ant-form,
+.ant-input,
+.ant-select,
+.ant-picker,
+.ant-btn {
+  font-family: var(--readable-font);
+}
+
+.app-shell,
+.home-container,
+.recommendation-page,
+.result-container {
+  background:
+    radial-gradient(circle at 15% 16%, rgba(255, 209, 102, 0.32), transparent 22%),
+    radial-gradient(circle at 84% 12%, rgba(184, 224, 200, 0.36), transparent 22%),
+    linear-gradient(90deg, rgba(23, 32, 51, 0.04) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(23, 32, 51, 0.04) 1px, transparent 1px),
+    linear-gradient(180deg, #fffaf0 0%, #f5ead6 100%) !important;
+  background-size: auto, auto, 30px 30px, 30px 30px, auto !important;
+}
+
+.app-header {
+  background: rgba(255, 250, 240, 0.88) !important;
+  border-bottom: 2px dashed var(--sketch-line) !important;
+  box-shadow: 0 6px 0 rgba(23, 32, 51, 0.04);
+}
+
+.app-brand,
+.page-title,
+.workspace-title,
+.panel-title,
+.filter-title,
+.result-title,
+.place-name,
+.source-title {
+  color: var(--sketch-ink) !important;
+  font-family: var(--sketch-font);
+  letter-spacing: -0.02em;
+}
+
+.brand-name,
+.brand-tagline,
+.workspace-eyebrow,
+.panel-eyebrow,
+.section-title,
+.filter-title,
+.result-title {
+  font-family: var(--sketch-font);
+}
+
+.ant-input,
+.ant-picker,
+.ant-select,
+.ant-btn,
+.form-label,
+.page-subtitle,
+.panel-copy,
+.filter-note,
+.result-message,
+.place-desc,
+.place-reason,
+.place-meta,
+.place-footer,
+.source-desc,
+.source-name,
+.info-value,
+.info-row .value {
+  font-family: var(--readable-font) !important;
+}
+
+.days-value,
+.day-date,
+.budget-value,
+.total-value,
+.price-tag,
+.badge-number,
+.weather-date,
+.weather-value,
+.place-meta,
+.stream-log-time,
+.ant-picker-input input,
+.ant-input-number,
+.ant-input-number-input,
+.ant-statistic-content {
+  font-family: var(--number-font) !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.page-title::after,
+.workspace-title::after,
+.panel-title::after,
+.result-title::after {
+  content: "";
+  display: block;
+  width: 84px;
+  height: 8px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: rgba(255, 209, 102, 0.72);
+  transform: rotate(-1.5deg);
+}
+
+.page-header .page-title::after {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.form-card,
+.inspiration-panel,
+.filter-card,
+.place-card,
+.overview-card,
+.budget-card,
+.map-card,
+.sources-card,
+.days-card,
+.weather-card,
+.hotel-card,
+.side-nav .ant-menu,
+.ant-card {
+  position: relative;
+  border: 2px solid var(--sketch-ink) !important;
+  border-radius: 22px 18px 24px 19px !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.76), rgba(255, 250, 240, 0.94)),
+    var(--sketch-paper) !important;
+  box-shadow: var(--sketch-shadow) !important;
+}
+
+.form-card::before,
+.filter-card::before,
+.sources-card::before,
+.map-card::before {
+  content: "";
+  position: absolute;
+  top: -14px;
+  left: 34px;
+  width: 86px;
+  height: 24px;
+  border: 1px solid rgba(23, 32, 51, 0.12);
+  border-radius: 4px;
+  background: rgba(255, 209, 102, 0.58);
+  transform: rotate(-2deg);
+  pointer-events: none;
+}
+
+.inspiration-panel:nth-child(2n),
+.place-card:nth-child(2n),
+.weather-card:nth-child(2n) {
+  transform: rotate(0.35deg);
+}
+
+.inspiration-panel:nth-child(2n + 1),
+.place-card:nth-child(2n + 1),
+.weather-card:nth-child(2n + 1) {
+  transform: rotate(-0.25deg);
+}
+
+.form-section,
+.place-reason,
+.info-item,
+.budget-item,
+.source-item,
+.loading-container,
+.stream-preview,
+.loading-box,
+.day-info,
+.ant-collapse-item {
+  border: 2px dashed rgba(23, 32, 51, 0.22) !important;
+  border-radius: 18px 16px 20px 15px !important;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.62), rgba(255, 250, 240, 0.76)),
+    rgba(255, 250, 240, 0.8) !important;
+}
+
+.ant-card-head {
+  border-bottom: 2px dashed rgba(23, 32, 51, 0.18) !important;
+  background: rgba(255, 245, 220, 0.72) !important;
+}
+
+.ant-input,
+.ant-picker,
+.ant-select-selector,
+.ant-input-affix-wrapper,
+textarea.ant-input {
+  border: 2px solid rgba(23, 32, 51, 0.28) !important;
+  border-radius: 14px 12px 16px 12px !important;
+  background: rgba(255, 255, 255, 0.72) !important;
+  box-shadow: 3px 4px 0 rgba(23, 32, 51, 0.06) !important;
+}
+
+.ant-input:focus,
+.ant-input-affix-wrapper-focused,
+.ant-picker-focused,
+.ant-select-focused .ant-select-selector {
+  border-color: var(--sketch-ink) !important;
+  box-shadow: 4px 5px 0 rgba(142, 202, 230, 0.45) !important;
+}
+
+.ant-btn,
+.submit-button,
+.secondary-button,
+.destination-action,
+.theme-card,
+.ghost-button {
+  border: 2px solid var(--sketch-ink) !important;
+  border-radius: 16px 13px 18px 12px !important;
+  background: #fff8e7 !important;
+  color: var(--sketch-ink) !important;
+  box-shadow: 4px 5px 0 rgba(23, 32, 51, 0.12) !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ant-btn-primary,
+.submit-button,
+.destination-action {
+  background: var(--sketch-ink) !important;
+  color: #fffaf0 !important;
+}
+
+.ant-btn:hover,
+.submit-button:hover,
+.secondary-button:hover,
+.destination-action:hover,
+.theme-card:hover,
+.ghost-button:hover {
+  transform: translate(-1px, -2px) rotate(-0.35deg);
+  box-shadow: 6px 7px 0 rgba(23, 32, 51, 0.14) !important;
+}
+
+.hero-badge,
+.workspace-pill,
+.place-chip,
+.source-chip,
+.destination-tag,
+.place-tag {
+  border: 1.5px solid var(--sketch-ink) !important;
+  box-shadow: 2px 3px 0 rgba(23, 32, 51, 0.08);
+}
+
+.workspace-pill,
+.place-chip,
+.source-chip {
+  background: var(--sketch-ink) !important;
+  color: #fffaf0 !important;
+}
+
+.bg-decoration .circle {
+  filter: none !important;
+  border: 2px dashed rgba(23, 32, 51, 0.12);
+  background: rgba(255, 209, 102, 0.14) !important;
+}
+
+.place-image-wrap,
+.attraction-image-wrapper,
+.source-cover {
+  border: 2px solid var(--sketch-ink);
+  box-shadow: 4px 5px 0 rgba(23, 32, 51, 0.1);
+}
+
+.map-card {
+  overflow: hidden;
+}
+
+#amap-container {
+  filter: saturate(0.78) contrast(1.05);
+}
+
+.budget-total,
+.back-top-button {
+  border: 2px solid var(--sketch-ink);
+  box-shadow: 5px 6px 0 rgba(23, 32, 51, 0.16) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -447,9 +447,6 @@ import { computed, ref, onMounted, nextTick } from "vue";
 import { useRouter } from "vue-router";
 import { message } from "ant-design-vue";
 import { DownOutlined } from "@ant-design/icons-vue";
-import AMapLoader from "@amap/amap-jsapi-loader";
-import html2canvas from "html2canvas";
-import jsPDF from "jspdf";
 import type { ReferenceSource, TripPlan } from "@/types";
 
 const router = useRouter();
@@ -467,11 +464,10 @@ onMounted(async () => {
   const data = sessionStorage.getItem("tripPlan");
   if (data) {
     tripPlan.value = JSON.parse(data);
-    // 加载景点图片
-    await loadAttractionPhotos();
-    // 等待DOM渲染完成后初始化地图
+    // 地图是结果页的核心内容，优先渲染；图片异步补齐，避免阻塞首屏。
     await nextTick();
     initMap();
+    void loadAttractionPhotos();
   }
 });
 
@@ -762,6 +758,7 @@ const handleImageError = (event: Event) => {
 const exportAsImage = async () => {
   try {
     message.loading({ content: "正在生成图片...", key: "export", duration: 0 });
+    const { default: html2canvas } = await import("html2canvas");
 
     const element = document.querySelector(".main-content") as HTMLElement;
     if (!element) {
@@ -903,6 +900,10 @@ const exportAsImage = async () => {
 const exportAsPDF = async () => {
   try {
     message.loading({ content: "正在生成PDF...", key: "export", duration: 0 });
+    const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
+      import("html2canvas"),
+      import("jspdf"),
+    ]);
 
     const element = document.querySelector(".main-content") as HTMLElement;
     if (!element) {
@@ -1063,6 +1064,7 @@ const exportAsPDF = async () => {
 // 初始化地图
 const initMap = async () => {
   try {
+    const { default: AMapLoader } = await import("@amap/amap-jsapi-loader");
     const AMap = await AMapLoader.load({
       key: import.meta.env.VITE_AMAP_WEB_JS_KEY, // 高德地图Web端(JS API) Key
       version: "2.0",

@@ -1,7 +1,9 @@
 """多智能体旅行规划系统"""
 
 import json
-from typing import Dict, Any, Iterator
+import time
+from concurrent.futures import ThreadPoolExecutor
+from typing import Dict, Any, Iterator, Callable
 from hello_agents import SimpleAgent
 from hello_agents.tools import MCPTool
 from ..services.llm_service import get_llm
@@ -165,6 +167,18 @@ PLANNER_AGENT_PROMPT = """你是行程规划专家。你的任务是根据景点
 class MultiAgentTripPlanner:
     """多智能体旅行规划系统"""
 
+    def _create_amap_tool(self, settings) -> MCPTool:
+        """为每个Agent创建独立的地图工具实例,避免并行执行时共享状态互相影响。"""
+        tool = MCPTool(
+            name="amap",
+            description="高德地图服务",
+            server_command=["uvx", "amap-mcp-server"],
+            env={"AMAP_MAPS_API_KEY": settings.amap_api_key},
+            auto_expand=True
+        )
+        tool.expandable = True
+        return tool
+
     def __init__(self):
         """初始化多智能体系统"""
         print("🔄 开始初始化多智能体旅行规划系统...")
@@ -173,16 +187,11 @@ class MultiAgentTripPlanner:
             settings = get_settings()
             self.llm = get_llm()
 
-            # 创建共享的MCP工具(只创建一次)
-            print("  - 创建共享MCP工具...")
-            self.amap_tool = MCPTool(
-                name="amap",
-                description="高德地图服务",
-                server_command=["uvx", "amap-mcp-server"],
-                env={"AMAP_MAPS_API_KEY": settings.amap_api_key},
-                auto_expand=True
-            )
-            self.amap_tool.expandable=True
+            # 每个Agent使用独立MCP工具实例,这样上下文收集阶段可以安全并行。
+            print("  - 创建独立MCP工具...")
+            self.attraction_amap_tool = self._create_amap_tool(settings)
+            self.weather_amap_tool = self._create_amap_tool(settings)
+            self.hotel_amap_tool = self._create_amap_tool(settings)
 
             # 创建景点搜索Agent
             print("  - 创建景点搜索Agent...")
@@ -191,7 +200,7 @@ class MultiAgentTripPlanner:
                 llm=self.llm,
                 system_prompt=ATTRACTION_AGENT_PROMPT
             )
-            self.attraction_agent.add_tool(self.amap_tool)
+            self.attraction_agent.add_tool(self.attraction_amap_tool)
 
             # 创建天气查询Agent
             print("  - 创建天气查询Agent...")
@@ -200,7 +209,7 @@ class MultiAgentTripPlanner:
                 llm=self.llm,
                 system_prompt=WEATHER_AGENT_PROMPT
             )
-            self.weather_agent.add_tool(self.amap_tool)
+            self.weather_agent.add_tool(self.weather_amap_tool)
 
             # 创建酒店推荐Agent
             print("  - 创建酒店推荐Agent...")
@@ -209,7 +218,7 @@ class MultiAgentTripPlanner:
                 llm=self.llm,
                 system_prompt=HOTEL_AGENT_PROMPT
             )
-            self.hotel_agent.add_tool(self.amap_tool)
+            self.hotel_agent.add_tool(self.hotel_amap_tool)
 
             # 创建行程规划Agent(不需要工具)
             print("  - 创建行程规划Agent...")
@@ -254,33 +263,33 @@ class MultiAgentTripPlanner:
             print(f"偏好: {', '.join(request.preferences) if request.preferences else '无'}")
             print(f"{'='*60}\n")
 
-            # 步骤1: 景点搜索Agent搜索景点
-            print("📍 步骤1: 搜索景点...")
-            attraction_query = self._build_attraction_query(request)
-            attraction_response = self.attraction_agent.run(attraction_query)
-            print(f"景点搜索结果: {attraction_response[:200]}...\n")
-
-            # 步骤2: 汇总小红书旅行灵感
-            print("📕 步骤2: 汇总小红书旅行灵感...")
-            xiaohongshu_context, xiaohongshu_notices, xiaohongshu_notes = self._get_xiaohongshu_context(request)
+            print("⚡ 步骤1-4: 并行收集景点、小红书、天气和酒店上下文...")
+            context = self._collect_planning_context_parallel(request)
+            attraction_response = context["attractions"]
+            weather_response = context["weather"]
+            hotel_response = context["hotels"]
+            xiaohongshu_context = context["xiaohongshu_context"]
+            xiaohongshu_notices = context["xiaohongshu_notices"]
+            xiaohongshu_notes = context["xiaohongshu_notes"]
             reference_sources = self._build_reference_sources(xiaohongshu_notes)
+            timings = context["timings"]
+
+            print(
+                "上下文收集完成: "
+                f"景点 {timings['attractions']:.2f}s / "
+                f"小红书 {timings['xiaohongshu']:.2f}s / "
+                f"天气 {timings['weather']:.2f}s / "
+                f"酒店 {timings['hotels']:.2f}s / "
+                f"总耗时 {timings['total']:.2f}s\n"
+            )
+            print(f"景点搜索结果: {attraction_response[:200]}...\n")
             if xiaohongshu_context:
                 print(f"小红书灵感结果: 已整理 {len(xiaohongshu_notes)} 条笔记\n")
             elif xiaohongshu_notices:
                 print(f"小红书灵感提示: {'；'.join(xiaohongshu_notices[:2])}\n")
             else:
                 print("小红书灵感结果: 暂无可用笔记\n")
-
-            # 步骤3: 天气查询Agent查询天气
-            print("🌤️  步骤3: 查询天气...")
-            weather_query = f"请查询{request.city}的天气信息"
-            weather_response = self.weather_agent.run(weather_query)
             print(f"天气查询结果: {weather_response[:200]}...\n")
-
-            # 步骤4: 酒店推荐Agent搜索酒店
-            print("🏨 步骤4: 搜索酒店...")
-            hotel_query = f"请搜索{request.city}的{request.accommodation}酒店"
-            hotel_response = self.hotel_agent.run(hotel_query)
             print(f"酒店搜索结果: {hotel_response[:200]}...\n")
 
             # 步骤5: 行程规划Agent整合信息生成计划
@@ -332,20 +341,29 @@ class MultiAgentTripPlanner:
                 "type": "progress",
                 "step": "attractions",
                 "progress": 15,
-                "message": f"正在搜索{request.city}的景点...",
+                "message": f"正在并行收集{request.city}的景点、天气、酒店和小红书灵感...",
             }
-            attraction_query = self._build_attraction_query(request)
             yield self._create_log_event(
                 "info",
-                "景点检索",
-                f"正在根据偏好关键词发起景点搜索：{self._get_primary_preference(request)}。",
+                "并行上下文收集",
+                "已同时启动景点检索、小红书灵感检索、天气查询和住宿匹配。",
                 "attractions",
             )
-            attraction_response = self.attraction_agent.run(attraction_query)
+
+            context = self._collect_planning_context_parallel(request)
+            attraction_response = context["attractions"]
+            weather_response = context["weather"]
+            hotel_response = context["hotels"]
+            xiaohongshu_context = context["xiaohongshu_context"]
+            xiaohongshu_notices = context["xiaohongshu_notices"]
+            xiaohongshu_notes = context["xiaohongshu_notes"]
+            reference_sources = self._build_reference_sources(xiaohongshu_notes)
+            timings = context["timings"]
+
             yield self._create_log_event(
                 "success",
                 "景点检索完成",
-                self._summarize_agent_output(attraction_response, "已拿到候选景点结果"),
+                f"{self._summarize_agent_output(attraction_response, '已拿到候选景点结果')}（耗时 {timings['attractions']:.2f}s）",
                 "attractions",
             )
 
@@ -353,28 +371,25 @@ class MultiAgentTripPlanner:
                 "type": "progress",
                 "step": "inspiration",
                 "progress": 30,
-                "message": f"正在整理{request.city}的小红书旅行灵感...",
+                "message": f"已整理{request.city}的小红书旅行灵感...",
             }
-            yield self._create_log_event(
-                "info",
-                "小红书灵感检索",
-                f"正在汇总 {request.city} 的近期笔记、热门店铺和玩法灵感。",
-                "inspiration",
-            )
-            xiaohongshu_context, xiaohongshu_notices, xiaohongshu_notes = self._get_xiaohongshu_context(request)
-            reference_sources = self._build_reference_sources(xiaohongshu_notes)
             if xiaohongshu_context:
                 yield self._create_log_event(
                     "success",
                     "小红书灵感已接入",
-                    f"已整理 {len(xiaohongshu_notes)} 条旅行笔记，将一起用于规划主流程。",
+                    f"已整理 {len(xiaohongshu_notes)} 条旅行笔记，将一起用于规划主流程。（耗时 {timings['xiaohongshu']:.2f}s）",
                     "inspiration",
                 )
             else:
                 yield self._create_log_event(
                     "info",
                     "小红书灵感缺失",
-                    "；".join(xiaohongshu_notices[:2]) if xiaohongshu_notices else "当前没有可用笔记，本次将仅依据地图、天气与酒店信息生成。",
+                    (
+                        "；".join(xiaohongshu_notices[:2])
+                        if xiaohongshu_notices
+                        else "当前没有可用笔记，本次将仅依据地图、天气与酒店信息生成。"
+                    )
+                    + f"（耗时 {timings['xiaohongshu']:.2f}s）",
                     "inspiration",
                 )
 
@@ -382,20 +397,12 @@ class MultiAgentTripPlanner:
                 "type": "progress",
                 "step": "weather",
                 "progress": 42,
-                "message": f"正在查询{request.city}天气...",
+                "message": f"已查询{request.city}天气...",
             }
-            weather_query = f"请查询{request.city}的天气信息"
-            yield self._create_log_event(
-                "info",
-                "天气查询",
-                f"正在获取 {request.start_date} 至 {request.end_date} 期间的天气信息。",
-                "weather",
-            )
-            weather_response = self.weather_agent.run(weather_query)
             yield self._create_log_event(
                 "success",
                 "天气查询完成",
-                self._summarize_agent_output(weather_response, "天气数据已返回"),
+                f"{self._summarize_agent_output(weather_response, '天气数据已返回')}（耗时 {timings['weather']:.2f}s）",
                 "weather",
             )
 
@@ -403,20 +410,18 @@ class MultiAgentTripPlanner:
                 "type": "progress",
                 "step": "hotel",
                 "progress": 56,
-                "message": f"正在搜索{request.city}的酒店...",
+                "message": f"已搜索{request.city}的酒店...",
             }
-            hotel_query = f"请搜索{request.city}的{request.accommodation}酒店"
-            yield self._create_log_event(
-                "info",
-                "住宿匹配",
-                f"正在结合 {request.accommodation} 偏好搜索住宿选项。",
-                "hotel",
-            )
-            hotel_response = self.hotel_agent.run(hotel_query)
             yield self._create_log_event(
                 "success",
                 "住宿匹配完成",
-                self._summarize_agent_output(hotel_response, "住宿候选结果已返回"),
+                f"{self._summarize_agent_output(hotel_response, '住宿候选结果已返回')}（耗时 {timings['hotels']:.2f}s）",
+                "hotel",
+            )
+            yield self._create_log_event(
+                "success",
+                "上下文并行完成",
+                f"上下文总耗时 {timings['total']:.2f}s；串行预估约 {sum(timings[key] for key in ['attractions', 'xiaohongshu', 'weather', 'hotels']):.2f}s。",
                 "hotel",
             )
 
@@ -500,6 +505,62 @@ class MultiAgentTripPlanner:
         # 直接返回工具调用格式
         query = f"请使用amap_maps_text_search工具搜索{request.city}的{keywords}相关景点。\n[TOOL_CALL:amap_maps_text_search:keywords={keywords},city={request.city}]"
         return query
+
+    def _timed_call(self, task: Callable[[], Any]) -> tuple[Any, float]:
+        """执行上下文任务并返回耗时,便于日志和性能对比。"""
+        start = time.perf_counter()
+        result = task()
+        return result, time.perf_counter() - start
+
+    def _collect_planning_context_parallel(self, request: TripRequest) -> Dict[str, Any]:
+        """并行收集Planner需要的独立上下文。"""
+        attraction_query = self._build_attraction_query(request)
+        weather_query = f"请查询{request.city}的天气信息"
+        hotel_query = f"请搜索{request.city}的{request.accommodation}酒店"
+
+        total_start = time.perf_counter()
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            futures = {
+                "attractions": executor.submit(
+                    self._timed_call,
+                    lambda: self.attraction_agent.run(attraction_query),
+                ),
+                "xiaohongshu": executor.submit(
+                    self._timed_call,
+                    lambda: self._get_xiaohongshu_context(request),
+                ),
+                "weather": executor.submit(
+                    self._timed_call,
+                    lambda: self.weather_agent.run(weather_query),
+                ),
+                "hotels": executor.submit(
+                    self._timed_call,
+                    lambda: self.hotel_agent.run(hotel_query),
+                ),
+            }
+
+            attraction_response, attraction_time = futures["attractions"].result()
+            xiaohongshu_result, xiaohongshu_time = futures["xiaohongshu"].result()
+            weather_response, weather_time = futures["weather"].result()
+            hotel_response, hotel_time = futures["hotels"].result()
+
+        xiaohongshu_context, xiaohongshu_notices, xiaohongshu_notes = xiaohongshu_result
+
+        return {
+            "attractions": attraction_response,
+            "xiaohongshu_context": xiaohongshu_context,
+            "xiaohongshu_notices": xiaohongshu_notices,
+            "xiaohongshu_notes": xiaohongshu_notes,
+            "weather": weather_response,
+            "hotels": hotel_response,
+            "timings": {
+                "attractions": attraction_time,
+                "xiaohongshu": xiaohongshu_time,
+                "weather": weather_time,
+                "hotels": hotel_time,
+                "total": time.perf_counter() - total_start,
+            },
+        }
 
     def _reset_agent_histories(self) -> None:
         """单例Agent会累积历史消息,每次请求前重置避免串上下文"""

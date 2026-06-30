@@ -1,11 +1,34 @@
 import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
-import Antd from 'ant-design-vue'
+import {
+  Affix,
+  BackTop,
+  Button,
+  Card,
+  Checkbox,
+  Col,
+  Collapse,
+  DatePicker,
+  Divider,
+  Dropdown,
+  Empty,
+  Form,
+  Input,
+  Layout,
+  List,
+  Menu,
+  Progress,
+  Row,
+  Select,
+  Space,
+} from 'ant-design-vue'
 import 'ant-design-vue/dist/reset.css'
+import './styles/handdrawn.css'
 import App from './App.vue'
-import Home from './views/Home.vue'
-import Result from './views/Result.vue'
-import Recommendation from './views/Recommendation.vue'
+
+const Home = () => import('./views/Home.vue')
+const Result = () => import('./views/Result.vue')
+const Recommendation = () => import('./views/Recommendation.vue')
 
 const router = createRouter({
   history: createWebHistory(),
@@ -29,8 +52,32 @@ const router = createRouter({
 })
 
 const app = createApp(App)
+const antComponents = [
+  Affix,
+  BackTop,
+  Button,
+  Card,
+  Checkbox,
+  Col,
+  Collapse,
+  DatePicker,
+  Divider,
+  Dropdown,
+  Empty,
+  Form,
+  Input,
+  Layout,
+  List,
+  Menu,
+  Progress,
+  Row,
+  Select,
+  Space,
+]
 
 app.use(router)
-app.use(Antd)
+antComponents.forEach((component: any) => {
+  app.use(component)
+})
 
 app.mount('#app')

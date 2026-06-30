@@ -94,7 +94,7 @@
         </div>
       </a-card>
 
-      <div class="result-area">
+      <a-card class="result-card" :bordered="false">
         <div class="result-toolbar">
           <div>
             <div class="result-title">推荐结果</div>
@@ -166,7 +166,7 @@
             </div>
           </a-card>
         </div>
-      </div>
+      </a-card>
     </div>
   </div>
 </template>
@@ -339,14 +339,22 @@ onMounted(() => {
   display: grid;
   grid-template-columns: 360px minmax(0, 1fr);
   gap: 24px;
+  align-items: start;
 }
 
 .filter-card,
+.result-card,
 .place-card {
   border-radius: 24px;
   border: 1px solid rgba(17, 24, 39, 0.06);
   box-shadow: 0 18px 40px rgba(15, 23, 42, 0.06);
   background: rgba(255, 255, 255, 0.9);
+}
+
+.filter-card {
+  position: sticky;
+  top: 96px;
+  align-self: start;
 }
 
 .place-card-linkable {
@@ -380,7 +388,9 @@ onMounted(() => {
 }
 
 .result-toolbar {
-  margin-bottom: 18px;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px dashed rgba(17, 24, 39, 0.18);
 }
 
 .loading-box {
@@ -492,6 +502,10 @@ onMounted(() => {
 @media (max-width: 1024px) {
   .page-layout {
     grid-template-columns: 1fr;
+  }
+
+  .filter-card {
+    position: static;
   }
 
   .place-grid {

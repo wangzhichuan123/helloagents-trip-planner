@@ -1001,6 +1001,10 @@ const goToRecommendations = () => {
   border: 1px solid rgba(17, 24, 39, 0.06);
 }
 
+.form-card :deep(.ant-card-body) {
+  padding: 30px 30px 92px;
+}
+
 .workspace-heading {
   display: flex;
   align-items: flex-start;
@@ -1042,7 +1046,7 @@ const goToRecommendations = () => {
   position: sticky;
   top: 24px;
   display: grid;
-  gap: 18px;
+  gap: 15px;
 }
 
 .inspiration-panel {
@@ -1084,6 +1088,35 @@ const goToRecommendations = () => {
 .panel-meta {
   color: #9ca3af;
   font-size: 12px;
+}
+
+.destinations-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: 560px;
+}
+
+.destinations-panel .destination-card-list {
+  max-height: 430px;
+  overflow-y: auto;
+  padding-right: 8px;
+  overscroll-behavior: contain;
+}
+
+.destinations-panel .destination-card-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.destinations-panel .destination-card-list::-webkit-scrollbar-track {
+  border: 1px dashed rgba(23, 32, 51, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 250, 240, 0.74);
+}
+
+.destinations-panel .destination-card-list::-webkit-scrollbar-thumb {
+  border: 1px solid rgba(23, 32, 51, 0.35);
+  border-radius: 999px;
+  background: #ffd166;
 }
 
 .capability-grid {
@@ -1248,8 +1281,8 @@ const goToRecommendations = () => {
 }
 
 .form-section {
-  margin-bottom: 32px;
-  padding: 24px;
+  margin-bottom: 44px;
+  padding: 30px 24px;
   background: #fcfcfc;
   border-radius: 20px;
   border: 1px solid #e5e7eb;
@@ -1263,8 +1296,8 @@ const goToRecommendations = () => {
 .section-header {
   display: flex;
   align-items: center;
-  margin-bottom: 20px;
-  padding-bottom: 12px;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
   border-bottom: 1px solid #e5e7eb;
 }
 

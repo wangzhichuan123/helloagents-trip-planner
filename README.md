@@ -30,6 +30,83 @@ This project is a secondary development based on the Hello-Agents open-source pr
 - Fallback from Unsplash to Xiaohongshu cover images when external image search fails
 - Vue 3 + TypeScript frontend and FastAPI backend
 
+## Performance optimizations
+
+This version includes both frontend first-screen optimizations and backend planning-flow optimizations.
+
+### Frontend
+
+- Route-level code splitting for `Home`, `Recommendation`, and `Result`.
+- Lazy loading for heavy result-page dependencies, including AMap JS API, `html2canvas`, and `jsPDF`.
+- Result-page rendering no longer waits for all attraction images before initializing the map.
+- Ant Design Vue is registered by used components instead of installing the whole library globally.
+- Vite manual chunks split `vue-vendor`, `antd`, `amap`, `export`, and shared `vendor` code.
+
+Measured on local production build:
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| Largest initial JS bundle | 2,214.17 kB / gzip 682.45 kB | split into route/vendor chunks |
+| Initial entry JS | 2,214.17 kB / gzip 682.45 kB | about 2.72 kB / gzip 1.35 kB |
+| Local production preview load | not benchmarked on the original version | avg. 818 ms across 5 local runs |
+
+Note: the load-time number is from local `vite preview`, not a Lighthouse or real production network result.
+
+### Backend
+
+- The planning context collection stage now runs independent tasks in parallel:
+  - attraction search
+  - Xiaohongshu inspiration search
+  - weather lookup
+  - hotel/stay-area lookup
+- Each map-related agent gets its own AMap MCP tool instance to avoid shared-tool contention during parallel execution.
+- Streaming logs include per-stage timing information for easier performance observation.
+
+Local benchmark with deterministic mock delays:
+
+| Context collection mode | Time |
+| --- | ---: |
+| Sequential | 4.115 s |
+| Parallel | 1.208 s |
+| Speedup | 3.41x |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  U["User"] --> FE["Vue 3 Frontend"]
+
+  FE --> H["Home<br/>Destination, dates, preferences"]
+  FE --> R["Recommendation Explorer<br/>Local + Xiaohongshu + hybrid search"]
+  FE --> OUT["Result Page<br/>Map, budget, references, daily itinerary"]
+
+  FE --> API["frontend/src/services/api.ts"]
+
+  API --> TRIP["/api/trip/plan/stream<br/>Streaming trip generation"]
+  API --> POI["/api/poi/recommendations<br/>Place recommendations"]
+  API --> PHOTO["/api/poi/photo<br/>Cover image fallback"]
+  API --> MAP["/api/map/*<br/>Map, weather, routes"]
+
+  TRIP --> AGENT["MultiAgentTripPlanner"]
+  AGENT --> A1["Attraction Agent<br/>place search"]
+  AGENT --> A2["Weather Agent<br/>weather lookup"]
+  AGENT --> A3["Hotel Agent<br/>stay area suggestions"]
+  AGENT --> A4["Planner Agent<br/>final itinerary synthesis"]
+
+  AGENT --> XHS["Xiaohongshu Service<br/>travel inspiration and reference notes"]
+  POI --> STORE["SQLite Local Recommendation Store"]
+  POI --> XHS
+  PHOTO --> UNSPLASH["Unsplash Image Search"]
+  PHOTO --> XHS_COVER["Xiaohongshu Cover Fallback"]
+
+  A1 --> AMAP["AMap MCP"]
+  A2 --> AMAP
+  A3 --> AMAP
+  MAP --> AMAP
+
+  A4 --> LLM["LLM Provider<br/>OpenAI / DeepSeek / compatible APIs"]
+```
+
 ## Screenshots
 
 ### Home page
@@ -43,8 +120,6 @@ This project is a secondary development based on the Hello-Agents open-source pr
 ### Streaming generation progress
 
 The planner includes a visible progress bar, step states, and processing logs while the itinerary is being generated.
-
-![Generation progress](./docs/screenshots/progress.png)
 
 ### Result page
 
