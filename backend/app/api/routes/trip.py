@@ -8,7 +8,7 @@ from ...models.schemas import (
     TripPlanResponse,
     ErrorResponse
 )
-from ...agents.trip_planner_agent import get_trip_planner_agent
+from ...graph.trip_planner_graph import get_trip_planner_graph
 
 router = APIRouter(prefix="/trip", tags=["旅行规划"])
 
@@ -42,13 +42,11 @@ async def plan_trip(request: TripRequest):
         print(f"   天数: {request.travel_days}")
         print(f"{'='*60}\n")
 
-        # 获取Agent实例
-        print("🔄 获取多智能体系统实例...")
-        agent = get_trip_planner_agent()
+        print("🔄 获取 LangGraph 工作流实例...")
+        planner = get_trip_planner_graph()
 
-        # 生成旅行计划
         print("🚀 开始生成旅行计划...")
-        trip_plan = agent.plan_trip(request)
+        trip_plan = await planner.plan_trip(request)
 
         print("✅ 旅行计划生成成功,准备返回响应\n")
 
@@ -83,10 +81,10 @@ async def plan_trip_stream(request: TripRequest):
         print(f"   天数: {request.travel_days}")
         print(f"{'='*60}\n")
 
-        agent = get_trip_planner_agent()
+        planner = get_trip_planner_graph()
 
-        def event_generator():
-            for event_data in agent.plan_trip_stream(request):
+        async def event_generator():
+            async for event_data in planner.stream_trip(request):
                 event_type = event_data.get("type", "message")
                 yield _format_sse(event_data, event=event_type)
 
@@ -117,13 +115,13 @@ async def plan_trip_stream(request: TripRequest):
 async def health_check():
     """健康检查"""
     try:
-        # 检查Agent是否可用
-        agent = get_trip_planner_agent()
+        planner = get_trip_planner_graph()
         
         return {
             "status": "healthy",
             "service": "trip-planner",
-            "service_mode": "multi-agent",
+            "service_mode": "langgraph",
+            "graph_compiled": planner.graph is not None,
         }
     except Exception as e:
         raise HTTPException(

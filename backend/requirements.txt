@@ -1,5 +1,9 @@
-# HelloAgents框架
-hello-agents[protocols]>=0.2.4,<=0.2.9
+# LangGraph工作流与模型/MCP适配
+langgraph>=1.2.0,<2.0.0
+langchain-openai>=1.4.0,<2.0.0
+langchain-mcp-adapters>=0.3.0,<1.0.0
+# langchain-mcp-adapters 0.3.x 尚未兼容 MCP SDK 2.x
+mcp>=1.24.0,<2.0.0
 
 # FastAPI和相关依赖
 fastapi>=0.115.0
@@ -20,10 +24,13 @@ python-multipart>=0.0.9
 # 日志
 loguru>=0.7.0
 
-# MCP相关
-fastmcp>=2.0.0
+# uv 负责以隔离工具环境启动 amap-mcp-server
 uv>=0.8.0
 
 # 其他工具
 python-dateutil>=2.8.2
 huggingface_hub>=0.25.0
+
+# 测试
+pytest>=8.0.0,<10.0.0
+pytest-asyncio>=0.24.0,<2.0.0

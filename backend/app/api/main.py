@@ -13,7 +13,7 @@ settings = get_settings()
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
-    description="基于HelloAgents框架的智能旅行规划助手API",
+    description="基于 LangGraph 状态图的智能旅行规划助手 API",
     docs_url="/docs",
     redoc_url="/redoc"
 )

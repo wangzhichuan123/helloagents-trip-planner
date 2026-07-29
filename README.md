@@ -1,158 +1,187 @@
-# HelloAgents Trip Planner
+# LangGraph Trip Planner
 
 [English](./README.md) | [中文](./README_ZH.md)
 
-An enhanced travel planning app built on top of the Hello-Agents open-source project, with recommendation discovery, Xiaohongshu-powered inspiration, clickable note tracing, and source-aware image fallback.
+An intelligent trip-planning application built with **LangGraph, FastAPI, and Vue 3**. Its backend models attraction, weather, accommodation, and Xiaohongshu research as parallel graph nodes, joins their state through fan-out/fan-in, and streams real node progress to the frontend.
 
-If this project helps you or inspires your work, please consider giving it a Star.
+The project evolved from an earlier Hello-Agents implementation. Version 2.0 has completed the runtime migration and no longer depends on `hello-agents`: LangGraph owns orchestration, LangChain `ChatOpenAI` provides the OpenAI-compatible model interface, and `langchain-mcp-adapters` connects AMap MCP tools.
 
-Suggested GitHub description:
-`An enhanced Hello-Agents travel planner with recommendation discovery, Xiaohongshu inspiration, clickable source tracing, and map-based itinerary generation.`
+## Highlights
 
-## Overview
-
-This project is a secondary development based on the Hello-Agents open-source project. It keeps the original agent-driven trip planning workflow, then extends it into a more complete travel product experience with inspiration discovery, recommendation browsing, Xiaohongshu-powered context, and clickable source tracing.
-
-## What is improved compared with the original version
-
-1. Added a dedicated Recommendation Explorer page based on recommendation search and Xiaohongshu notes, with clickable source links.
-2. Added a featured destinations panel on the right side of the home page so users can start from inspiration before filling the planner form.
-3. Added Xiaohongshu note context into the trip generation flow itself, and exposed clickable reference tracing in the final result page.
-
-## Key features
-
-- Agent-based trip planning built on Hello-Agents
-- AMap-backed map context and itinerary visualization
+- LangGraph `StateGraph` trip-planning workflow
+- Concurrent attraction, weather, hotel, and Xiaohongshu nodes
+- A fan-in planner node that consumes the merged context
+- Pydantic validation, one automatic JSON repair branch, and a fallback plan
+- `astream()` custom events compatible with the existing FastAPI SSE API
+- AMap MCP, map display, and route APIs
 - Recommendation discovery with `local`, `xiaohongshu`, and `hybrid` modes
-- Streaming trip generation with a visible progress bar and step-by-step status updates
-- Clickable Xiaohongshu note references in the generated result
-- Popular destinations panel on the home page
-- Fallback from Unsplash to Xiaohongshu cover images when external image search fails
-- Vue 3 + TypeScript frontend and FastAPI backend
+- Result maps, budgets, source tracing, and daily itineraries
+- Unsplash-to-Xiaohongshu image fallback
 
-## Performance optimizations
-
-This version includes both frontend first-screen optimizations and backend planning-flow optimizations.
-
-### Frontend
-
-- Route-level code splitting for `Home`, `Recommendation`, and `Result`.
-- Lazy loading for heavy result-page dependencies, including AMap JS API, `html2canvas`, and `jsPDF`.
-- Result-page rendering no longer waits for all attraction images before initializing the map.
-- Ant Design Vue is registered by used components instead of installing the whole library globally.
-- Vite manual chunks split `vue-vendor`, `antd`, `amap`, `export`, and shared `vendor` code.
-
-Measured on local production build:
-
-| Metric | Before | After |
-| --- | ---: | ---: |
-| Largest initial JS bundle | 2,214.17 kB / gzip 682.45 kB | split into route/vendor chunks |
-| Initial entry JS | 2,214.17 kB / gzip 682.45 kB | about 2.72 kB / gzip 1.35 kB |
-| Local production preview load | not benchmarked on the original version | avg. 818 ms across 5 local runs |
-
-Note: the load-time number is from local `vite preview`, not a Lighthouse or real production network result.
-
-### Backend
-
-- The planning context collection stage now runs independent tasks in parallel:
-  - attraction search
-  - Xiaohongshu inspiration search
-  - weather lookup
-  - hotel/stay-area lookup
-- Each map-related agent gets its own AMap MCP tool instance to avoid shared-tool contention during parallel execution.
-- Streaming logs include per-stage timing information for easier performance observation.
-
-Local benchmark with deterministic mock delays:
-
-| Context collection mode | Time |
-| --- | ---: |
-| Sequential | 4.115 s |
-| Parallel | 1.208 s |
-| Speedup | 3.41x |
-
-## Architecture
+## LangGraph architecture
 
 ```mermaid
-flowchart LR
-  U["User"] --> FE["Vue 3 Frontend"]
+flowchart TD
+  START["START"] --> INIT["initialize<br/>create TripState"]
 
-  FE --> H["Home<br/>Destination, dates, preferences"]
-  FE --> R["Recommendation Explorer<br/>Local + Xiaohongshu + hybrid search"]
-  FE --> OUT["Result Page<br/>Map, budget, references, daily itinerary"]
+  INIT --> A["attractions<br/>AMap place search"]
+  INIT --> X["xiaohongshu<br/>inspiration search"]
+  INIT --> W["weather<br/>AMap weather"]
+  INIT --> H["hotels<br/>AMap accommodation search"]
 
-  FE --> API["frontend/src/services/api.ts"]
+  A --> PLAN["plan<br/>LLM itinerary generation"]
+  X --> PLAN
+  W --> PLAN
+  H --> PLAN
 
-  API --> TRIP["/api/trip/plan/stream<br/>Streaming trip generation"]
-  API --> POI["/api/poi/recommendations<br/>Place recommendations"]
-  API --> PHOTO["/api/poi/photo<br/>Cover image fallback"]
-  API --> MAP["/api/map/*<br/>Map, weather, routes"]
-
-  TRIP --> AGENT["MultiAgentTripPlanner"]
-  AGENT --> A1["Attraction Agent<br/>place search"]
-  AGENT --> A2["Weather Agent<br/>weather lookup"]
-  AGENT --> A3["Hotel Agent<br/>stay area suggestions"]
-  AGENT --> A4["Planner Agent<br/>final itinerary synthesis"]
-
-  AGENT --> XHS["Xiaohongshu Service<br/>travel inspiration and reference notes"]
-  POI --> STORE["SQLite Local Recommendation Store"]
-  POI --> XHS
-  PHOTO --> UNSPLASH["Unsplash Image Search"]
-  PHOTO --> XHS_COVER["Xiaohongshu Cover Fallback"]
-
-  A1 --> AMAP["AMap MCP"]
-  A2 --> AMAP
-  A3 --> AMAP
-  MAP --> AMAP
-
-  A4 --> LLM["LLM Provider<br/>OpenAI / DeepSeek / compatible APIs"]
+  PLAN --> VALIDATE["validate<br/>Pydantic validation"]
+  VALIDATE -->|"valid"| FINALIZE["finalize"]
+  VALIDATE -->|"invalid"| REPAIR["repair<br/>LLM JSON repair"]
+  REPAIR --> VALIDATE_REPAIR["validate_repair"]
+  VALIDATE_REPAIR --> FINALIZE
+  FINALIZE --> END["END"]
 ```
 
-## Screenshots
+Core files:
 
-### Home page
+- `backend/app/graph/state.py`: shared state and reducers
+- `backend/app/graph/trip_planner_graph.py`: nodes, edges, branches, and streaming
+- `backend/app/services/amap_service.py`: LangChain MCP Adapter
+- `backend/app/services/llm_service.py`: async OpenAI-compatible ChatModel
+- `backend/app/api/routes/trip.py`: regular and SSE endpoints
 
-![Home page](./docs/screenshots/home.png)
+## How parallel execution works
 
-### Recommendation Explorer
+### Fan-out
 
-![Recommendation Explorer](./docs/screenshots/recommendations.png)
+`initialize` connects to four independent context nodes:
 
-### Streaming generation progress
+```python
+for node in ("attractions", "xiaohongshu", "weather", "hotels"):
+    builder.add_edge("initialize", node)
+```
 
-The planner includes a visible progress bar, step states, and processing logs while the itinerary is being generated.
+LangGraph schedules these nodes in the same super-step. Each node is async; while one node waits for an LLM, MCP server, HTTP request, or subprocess, the event loop can advance the others.
 
-### Result page
+### State snapshots
 
-![Result page top](./docs/screenshots/result-top.png)
+Every parallel node reads the same `TripState` snapshot from the beginning of the super-step. A branch cannot observe another branch's uncommitted intermediate writes.
 
-![Result page bottom](./docs/screenshots/result-bottom.png)
+The nodes update separate keys:
 
-## Deployment references
+```text
+attractions  -> state["attractions"]
+weather      -> state["weather"]
+hotels       -> state["hotels"]
+xiaohongshu  -> state["xiaohongshu_context"]
+```
 
-This project’s setup and deployment ideas mainly reference:
+### Reducers
 
-- [datawhalechina/hello-agents](https://github.com/datawhalechina/hello-agents)
-  - for the agent-oriented project structure and environment-driven runtime setup
-- [jackwener/xiaohongshu-cli](https://github.com/jackwener/xiaohongshu-cli)
-  - for Xiaohongshu CLI installation, login, and note search integration
+Several nodes write `completed_steps`, `errors`, and `timings`, so the graph declares explicit reducers:
 
-## Required API keys
+```python
+class TripState(TypedDict, total=False):
+    completed_steps: Annotated[list[str], operator.add]
+    errors: Annotated[list[str], operator.add]
+    timings: Annotated[dict[str, float], merge_dicts]
+```
 
-You should prepare the following API keys before deployment:
+Without a reducer, concurrent writes to the same state key produce a concurrent state update error.
 
-- LLM API key
-  - such as OpenAI, DeepSeek, or any other compatible provider
-- AMap Web Service Key
-  - create one at [https://console.amap.com/](https://console.amap.com/)
-- Unsplash Access Key
-  - create one at [https://unsplash.com/developers](https://unsplash.com/developers)
+### Fan-in barrier
 
-Optional but recommended:
+```python
+builder.add_edge(
+    ["attractions", "xiaohongshu", "weather", "hotels"],
+    "plan",
+)
+```
 
-- AMap Web JS Key
-  - used by the frontend map view
-- Xiaohongshu CLI login session
-  - required if you want Xiaohongshu search and reference integration to work
+The list edge is an AND dependency. The planner starts only after all four branches finish and LangGraph merges their updates.
+
+For task durations `T1...T4`:
+
+```text
+sequential ≈ T1 + T2 + T3 + T4
+parallel   ≈ max(T1, T2, T3, T4) + scheduler overhead
+```
+
+This is I/O concurrency, not necessarily multi-core CPU execution. It fits this application because most latency comes from model, map, and search I/O.
+
+The runtime uses `config={"max_concurrency": 4}`. This covers the current four branches while preventing future graph changes from spawning unbounded MCP subprocesses or overwhelming external API limits.
+
+### Failure behavior
+
+- A failed context node records an error and returns empty context so fan-in can continue.
+- `TripPlan` validates the model output.
+- Invalid JSON follows one conditional repair branch.
+- If repair also fails, the graph returns a valid fallback plan with an explicit terminal event.
+
+### Node-level streaming
+
+`astream(stream_mode=["updates", "custom"])` emits:
+
+- `updates`: state deltas after node completion
+- `custom`: progress, logs, and model text chunks
+
+The UI therefore sees branches in their real completion order rather than receiving four synthetic completion messages after every task has already finished.
+
+Official references:
+
+- [LangGraph Parallelization](https://docs.langchain.com/oss/python/langgraph/workflows-agents)
+- [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/use-graph-api)
+- [LangGraph Streaming](https://docs.langchain.com/oss/python/langgraph/streaming)
+
+## Parallel benchmark
+
+`scripts/benchmark_parallel_context.py` is a reproducible benchmark using deterministic async I/O delays. It does not call paid or external services, but its parallel case runs the real LangGraph scheduler and the same fan-out/fan-in topology as the application.
+
+| Node | Simulated I/O |
+| --- | ---: |
+| Attractions | 1.2 s |
+| Xiaohongshu | 1.0 s |
+| Weather | 0.8 s |
+| Hotels | 1.1 s |
+
+Three-run averages on the local machine:
+
+| Mode | Mean |
+| --- | ---: |
+| Sequential | 4.105 s |
+| LangGraph fan-out/fan-in | 1.208 s |
+| Saved | 2.897 s |
+| Speedup | **3.40x** |
+
+The theoretical sequential time is `4.1 s` and the parallel critical path is `1.2 s`. The measured result matches the model, with roughly `8 ms` of graph scheduling and state-merging overhead.
+
+Run it with:
+
+```bash
+python scripts/benchmark_parallel_context.py
+```
+
+This isolates orchestration performance; production end-to-end latency also includes MCP startup, network variability, model generation, JSON validation, and provider rate limits.
+
+## Stack
+
+Backend:
+
+- Python 3.10+
+- FastAPI
+- LangGraph 1.2+
+- LangChain OpenAI
+- LangChain MCP Adapters
+- Pydantic 2
+- SQLite
+
+Frontend:
+
+- Vue 3
+- TypeScript
+- Vite
+- Ant Design Vue
+- AMap JavaScript API
 
 ## Project structure
 
@@ -160,72 +189,40 @@ Optional but recommended:
 helloagents-trip-planner/
 ├── backend/
 │   ├── app/
-│   │   ├── agents/
+│   │   ├── graph/
+│   │   │   ├── state.py
+│   │   │   └── trip_planner_graph.py
 │   │   ├── api/
-│   │   ├── data/
 │   │   ├── models/
 │   │   └── services/
+│   ├── tests/
 │   ├── .env.example
 │   ├── requirements.txt
 │   └── run.py
 ├── frontend/
 │   ├── src/
-│   │   ├── services/
-│   │   ├── types/
-│   │   └── views/
 │   ├── .env.example
-│   ├── package.json
-│   └── vite.config.ts
+│   └── package.json
+├── scripts/
+│   └── benchmark_parallel_context.py
 └── README.md
 ```
 
-## Example local deployment
-
-### 1. Prerequisites
-
-- Python 3.10+
-- Node.js 16+
-- AMap API keys
-- LLM API key
-- Xiaohongshu CLI login if Xiaohongshu search is enabled
-
-### 2. Install Xiaohongshu CLI
-
-Example with `uv`:
+## Configuration
 
 ```bash
-uv tool install xiaohongshu-cli
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
 ```
 
-Or with `pipx`:
-
-```bash
-pipx install xiaohongshu-cli
-```
-
-Then log in:
-
-```bash
-xhs login --qrcode
-```
-
-### 3. Backend setup
-
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-```
-
-Example `backend/.env`:
+Backend:
 
 ```env
 AMAP_API_KEY=your_amap_web_service_key
-LLM_API_KEY=your_llm_api_key
+LLM_API_KEY=your_model_api_key
 LLM_BASE_URL=https://api.openai.com/v1
 LLM_MODEL_ID=gpt-4o-mini
+LLM_TIMEOUT=120
 UNSPLASH_ACCESS_KEY=your_unsplash_access_key
 UNSPLASH_SECRET_KEY=your_unsplash_secret_key
 XIAOHONGSHU_PROVIDER=xiaohongshu-cli
@@ -233,70 +230,84 @@ XIAOHONGSHU_RESULT_LIMIT=6
 XIAOHONGSHU_TIMEOUT_SECONDS=25
 HOST=0.0.0.0
 PORT=8000
-DEBUG=false
 ```
 
-Start the backend:
-
-```bash
-python run.py
-```
-
-### 4. Frontend setup
-
-```bash
-cd frontend
-npm install
-cp .env.example .env
-```
-
-Example `frontend/.env`:
+Frontend:
 
 ```env
 VITE_API_BASE_URL=http://localhost:8000
 VITE_AMAP_WEB_JS_KEY=your_amap_web_js_key
 ```
 
-Start the frontend:
+Xiaohongshu is optional:
 
 ```bash
+uv tool install xiaohongshu-cli
+xhs login --qrcode
+```
+
+If it is unavailable, the graph records the degraded branch and continues.
+
+## Run locally
+
+Backend:
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python run.py
+```
+
+Frontend:
+
+```bash
+cd frontend
+npm install
 npm run dev
 ```
 
 Open:
 
-```text
-http://localhost:5173
+- Frontend: <http://localhost:5173>
+- Backend: <http://localhost:8000>
+- Swagger: <http://localhost:8000/docs>
+
+## Tests and build
+
+```bash
+cd backend
+python -m pytest -q
 ```
 
-## Main user flows
+The tests verify real fan-out concurrency, the fan-in barrier, SSE compatibility, and the invalid-JSON repair branch.
 
-### Recommendation discovery
+```bash
+cd frontend
+npm run build
+```
 
-- Search by city, preferences, budget level, and travel companions
-- Switch between `local`, `xiaohongshu`, and `hybrid`
-- Open source links directly from recommendation cards
+## API
 
-### Home-page inspiration
+- `POST /api/trip/plan`: wait for the complete graph result
+- `POST /api/trip/plan/stream`: SSE progress, logs, model chunks, and result
+- `GET /api/trip/health`: graph compilation status
+- `GET /api/map/health`: AMap MCP Adapter/tool-discovery status
+- `POST /api/poi/recommendations`: place recommendations
 
-- Browse featured mainstream destinations from the right-side panel
-- Add a destination directly into the planner form
+## Screenshots
 
-### Trip generation with source tracing
+### Home
 
-- Generate a trip plan with map context plus Xiaohongshu inspiration
-- Watch the generation progress in real time with a progress bar and staged updates
-- View clickable reference cards in the final result page
-- Jump to the original Xiaohongshu notes from the result page
+![Home](./docs/screenshots/home.png)
 
-## Notes
+### Recommendation explorer
 
-- Local `.env` files, caches, databases, build outputs, and `node_modules` are ignored from Git.
-- When Unsplash search fails, the backend can fall back to Xiaohongshu cover images for safer visual display.
+![Recommendations](./docs/screenshots/recommendations.png)
 
-## Acknowledgements
+### Result
 
-- [datawhalechina/hello-agents](https://github.com/datawhalechina/hello-agents)
-- [jackwener/xiaohongshu-cli](https://github.com/jackwener/xiaohongshu-cli)
-- [sugarforever/amap-mcp-server](https://github.com/sugarforever/amap-mcp-server)
-- [AMap Open Platform](https://lbs.amap.com/)
+![Result top](./docs/screenshots/result-top.png)
+
+![Result bottom](./docs/screenshots/result-bottom.png)

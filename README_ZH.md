@@ -1,158 +1,191 @@
-# HelloAgents Trip Planner
+# LangGraph Trip Planner
 
 [English](./README.md) | [中文](./README_ZH.md)
 
-这是一个基于 Hello-Agents 开源项目的二次开发版本。在保留原始智能体旅行规划主流程的基础上，重点增强了“先发现灵感、再生成计划、最后溯源参考”的产品体验。
+一个基于 **LangGraph + FastAPI + Vue 3** 的智能旅行规划应用。后端使用状态图编排景点、天气、住宿和小红书灵感检索，通过并行 fan-out/fan-in 降低上下文收集耗时，并以流式事件向前端展示每个节点的真实执行状态。
 
-如果这个项目对你有帮助，或者给你带来了一些灵感，欢迎点一个 Star 支持一下。
+项目最初由 Hello-Agents 版本演进而来；当前 v2.0 已完成运行时迁移，不再依赖 `hello-agents`。模型使用 LangChain `ChatOpenAI` 兼容接口，高德 MCP 使用 `langchain-mcp-adapters` 接入，核心调度全部由 LangGraph 负责。
 
-建议的 GitHub 仓库简介：
-`An enhanced Hello-Agents travel planner with recommendation discovery, Xiaohongshu inspiration, clickable source tracing, and map-based itinerary generation.`
+## 主要能力
 
-## 项目说明
-
-本项目基于 Hello-Agents 开源项目进行增强开发，保留原有的智能体旅行规划主流程，并扩展出更完整的旅行产品体验，包括灵感发现、推荐浏览、小红书内容参考，以及结果页中的可点击溯源能力。
-
-## 相比原版的改进
-
-1. 新增推荐地点探索页面，结合推荐搜索和小红书笔记，支持点击链接跳转。
-2. 首页右侧新增热门目的地推荐区域，用户可以先从灵感出发再带入主流程。
-3. 生成旅行计划时会参考小红书笔记，并在结果页展示可点击跳转的参考来源溯源。
-
-## 当前亮点
-
-- 基于 Hello-Agents 的智能体旅行规划
-- 集成高德地图上下文和结果地图展示
+- LangGraph `StateGraph` 旅行规划工作流
+- 景点、天气、住宿、小红书四节点异步并发
+- fan-in 汇合后统一生成每日行程
+- Pydantic 结构校验、一次自动修复和最终降级方案
+- `astream()` 自定义事件流，兼容现有 FastAPI SSE 接口
+- 高德地图 MCP、地图展示和路线相关 API
 - 推荐探索页支持 `local`、`xiaohongshu`、`hybrid`
-- 生成主流程支持流式进度条、阶段状态和处理日志展示
-- 结果页支持小红书参考笔记溯源跳转
-- 首页支持热门目的地快速带入
-- Unsplash 图片失败时可回退到小红书封面图
-- 前后端分离：FastAPI + Vue 3 + TypeScript
+- 结果页展示地图、预算、小红书参考来源和每日行程
+- Unsplash 失败时回退到小红书封面图
 
-## 性能优化
+## LangGraph 架构
 
-本版本同时做了前端首屏优化和后端规划流程优化。
+```mermaid
+flowchart TD
+  START["START"] --> INIT["initialize<br/>创建 TripState"]
 
-### 前端
+  INIT --> A["attractions<br/>高德景点检索"]
+  INIT --> X["xiaohongshu<br/>旅行灵感检索"]
+  INIT --> W["weather<br/>高德天气查询"]
+  INIT --> H["hotels<br/>高德住宿检索"]
 
-- 对 `Home`、`Recommendation`、`Result` 做路由级代码拆分。
-- 结果页重型依赖按需加载，包括高德地图 JS API、`html2canvas` 和 `jsPDF`。
-- 结果页不再等待所有景点图片加载完成后才初始化地图。
-- Ant Design Vue 改为按使用组件注册，不再全量 `app.use(Antd)`。
-- Vite 手动拆包，将 `vue-vendor`、`antd`、`amap`、`export` 和共享 `vendor` 拆开。
+  A --> PLAN["plan<br/>LLM 生成行程"]
+  X --> PLAN
+  W --> PLAN
+  H --> PLAN
 
-本地生产构建测量结果：
+  PLAN --> VALIDATE["validate<br/>Pydantic 校验"]
+  VALIDATE -->|"通过"| FINALIZE["finalize"]
+  VALIDATE -->|"失败"| REPAIR["repair<br/>LLM 修复 JSON"]
+  REPAIR --> VALIDATE_REPAIR["validate_repair"]
+  VALIDATE_REPAIR --> FINALIZE
+  FINALIZE --> END["END"]
+```
 
-| 指标 | 优化前 | 优化后 |
-| --- | ---: | ---: |
-| 最大首屏 JS 包 | 2,214.17 kB / gzip 682.45 kB | 拆分为路由包和 vendor 包 |
-| 首屏入口 JS | 2,214.17 kB / gzip 682.45 kB | 约 2.72 kB / gzip 1.35 kB |
-| 本地生产预览加载时间 | 原始版本未跑同条件基准 | 本地 5 次平均 818 ms |
+主要代码：
 
-说明：加载时间来自本机 `vite preview`，不是 Lighthouse 或真实线上网络结果。
+- `backend/app/graph/state.py`：共享状态和 reducer
+- `backend/app/graph/trip_planner_graph.py`：节点、边、条件分支和流式执行
+- `backend/app/services/amap_service.py`：LangChain MCP Adapter
+- `backend/app/services/llm_service.py`：兼容 OpenAI 协议的异步 ChatModel
+- `backend/app/api/routes/trip.py`：普通与 SSE 流式接口
+
+## 并行执行原理
+
+### 1. fan-out：声明独立任务
+
+`initialize` 同时连接四个上下文节点：
+
+```python
+for node in ("attractions", "xiaohongshu", "weather", "hotels"):
+    builder.add_edge("initialize", node)
+```
+
+这四个节点没有数据依赖，会在同一个 LangGraph super-step 中被调度。节点使用 `async def`；等待 LLM、MCP、HTTP 或子进程时，事件循环可以继续推进其他节点。
+
+### 2. 状态快照：并行节点彼此隔离
+
+每个并行节点读取该 super-step 开始时的同一份 `TripState` 快照。一个分支执行过程中不会读取到另一个分支尚未提交的中间结果，因此不会发生共享字典的无序读写。
+
+四个节点分别更新独立字段：
+
+```text
+attractions  -> state["attractions"]
+weather      -> state["weather"]
+hotels       -> state["hotels"]
+xiaohongshu  -> state["xiaohongshu_context"]
+```
+
+### 3. reducer：显式合并共享字段
+
+多个并行节点都会写入 `completed_steps`、`errors` 和 `timings`。LangGraph 不会猜测合并规则，因此 State 显式定义 reducer：
+
+```python
+class TripState(TypedDict, total=False):
+    completed_steps: Annotated[list[str], operator.add]
+    errors: Annotated[list[str], operator.add]
+    timings: Annotated[dict[str, float], merge_dicts]
+```
+
+如果多个并行节点写同一个字段却没有 reducer，LangGraph 会报告 concurrent state update 错误。
+
+### 4. fan-in：同步屏障
+
+```python
+builder.add_edge(
+    ["attractions", "xiaohongshu", "weather", "hotels"],
+    "plan",
+)
+```
+
+列表边表示 AND 依赖：只有四个节点全部完成、状态更新合并后，`plan` 才能运行。它相当于并行阶段末尾的同步屏障。
+
+### 5. 时间收益
+
+若四个独立任务耗时为 `T1...T4`：
+
+```text
+串行耗时 ≈ T1 + T2 + T3 + T4
+并行耗时 ≈ max(T1, T2, T3, T4) + 调度开销
+```
+
+这属于 I/O 并发，不等于四个 CPU 核心同时计算。旅行规划的大部分时间用于等待模型、地图 API 和外部搜索，因此非常适合异步并发。
+
+运行时通过 `config={"max_concurrency": 4}` 设置并发上限。它既覆盖当前四个分支，又避免未来增加节点时无上限地启动 MCP 子进程或触发外部 API 限流。
+
+### 6. 失败与降级
+
+- 景点、天气、住宿或小红书节点失败时，节点把错误写入 `errors` 并返回空上下文，使 fan-in 仍能完成。
+- 模型结果先由 `TripPlan` 做 Pydantic 校验。
+- 首次校验失败进入 `repair` 条件分支，让模型修复一次 JSON。
+- 修复仍失败时返回基础降级行程，保证 SSE 流有明确终态。
+
+### 7. 真正的节点级流式进度
+
+图通过 `astream(stream_mode=["updates", "custom"])` 同时输出：
+
+- `updates`：节点完成后的 State 增量
+- `custom`：进度、日志和模型文本块
+
+因此前端能按实际完成顺序看到天气、酒店、景点或小红书节点，而不是等待四个任务结束后再统一补发日志。
+
+更多原理可参考：
+
+- [LangGraph Parallelization](https://docs.langchain.com/oss/python/langgraph/workflows-agents)
+- [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/use-graph-api)
+- [LangGraph Streaming](https://docs.langchain.com/oss/python/langgraph/streaming)
+
+## 并行性能实验
+
+仓库提供可复现脚本 `scripts/benchmark_parallel_context.py`。它使用确定性的异步 I/O 延迟，不访问 LLM、高德或小红书，因此不会受网络波动、限流或费用影响；并行组使用的是真实 LangGraph 图和调度器。
+
+实验任务：
+
+| 节点 | 模拟 I/O |
+| --- | ---: |
+| 景点 | 1.2 s |
+| 小红书 | 1.0 s |
+| 天气 | 0.8 s |
+| 住宿 | 1.1 s |
+
+本机 3 次运行平均结果：
+
+| 模式 | 平均耗时 |
+| --- | ---: |
+| 串行 | 4.105 s |
+| LangGraph fan-out/fan-in | 1.208 s |
+| 节省 | 2.897 s |
+| 加速比 | **3.40x** |
+
+理论值为串行 `4.1 s`、并行关键路径 `1.2 s`，实测与理论一致，额外约 `8 ms` 来自图调度和状态合并。
+
+运行实验：
+
+```bash
+python scripts/benchmark_parallel_context.py
+```
+
+该实验用于隔离验证并行机制，不等同于线上端到端延迟。真实请求还包含 MCP 子进程启动、网络、模型生成、JSON 校验和外部服务限流。
+
+## 技术栈
 
 ### 后端
 
-- 将规划前置上下文收集改为并行执行：
-  - 景点检索
-  - 小红书灵感检索
-  - 天气查询
-  - 酒店/住宿区域查询
-- 每个地图相关 Agent 使用独立的高德 MCP 工具实例，避免并发时共享工具互相影响。
-- 流式日志中加入各阶段耗时，便于观察真实请求性能。
+- Python 3.10+
+- FastAPI
+- LangGraph 1.2+
+- LangChain OpenAI
+- LangChain MCP Adapters
+- Pydantic 2
+- SQLite
 
-使用稳定 mock 延迟的本地基准：
+### 前端
 
-| 上下文收集方式 | 耗时 |
-| --- | ---: |
-| 串行 | 4.115 s |
-| 并行 | 1.208 s |
-| 加速比 | 3.41x |
-
-## 整体架构
-
-```mermaid
-flowchart LR
-  U["用户"] --> FE["Vue 3 前端"]
-
-  FE --> H["首页<br/>目的地、日期、偏好填写"]
-  FE --> R["推荐地点探索页<br/>本地库 + 小红书 + 混合搜索"]
-  FE --> OUT["结果页<br/>地图、预算、参考来源、每日行程"]
-
-  FE --> API["frontend/src/services/api.ts"]
-
-  API --> TRIP["/api/trip/plan/stream<br/>流式生成旅行计划"]
-  API --> POI["/api/poi/recommendations<br/>地点推荐"]
-  API --> PHOTO["/api/poi/photo<br/>封面图兜底"]
-  API --> MAP["/api/map/*<br/>地图、天气、路线"]
-
-  TRIP --> AGENT["MultiAgentTripPlanner"]
-  AGENT --> A1["景点 Agent<br/>检索景点"]
-  AGENT --> A2["天气 Agent<br/>查询天气"]
-  AGENT --> A3["住宿 Agent<br/>推荐住宿区域"]
-  AGENT --> A4["规划 Agent<br/>整合生成行程"]
-
-  AGENT --> XHS["小红书服务<br/>旅行灵感和参考笔记"]
-  POI --> STORE["SQLite 本地推荐库"]
-  POI --> XHS
-  PHOTO --> UNSPLASH["Unsplash 图片搜索"]
-  PHOTO --> XHS_COVER["小红书封面兜底"]
-
-  A1 --> AMAP["高德地图 MCP"]
-  A2 --> AMAP
-  A3 --> AMAP
-  MAP --> AMAP
-
-  A4 --> LLM["LLM Provider<br/>OpenAI / DeepSeek / 兼容接口"]
-```
-
-## 界面截图
-
-### 首页
-
-![首页](./docs/screenshots/home.png)
-
-### 推荐地点探索页
-
-![推荐地点探索页](./docs/screenshots/recommendations.png)
-
-### 流式生成进度
-
-生成旅行计划时，页面会展示可见的进度条、阶段步骤和处理日志。
-
-### 结果页
-
-![结果页上半部分](./docs/screenshots/result-top.png)
-
-![结果页下半部分](./docs/screenshots/result-bottom.png)
-
-## 部署参考
-
-本项目的部署和接入思路主要参考以下两个项目：
-
-- [datawhalechina/hello-agents](https://github.com/datawhalechina/hello-agents)
-  - 参考其智能体工程组织方式和环境变量驱动的运行方式
-- [jackwener/xiaohongshu-cli](https://github.com/jackwener/xiaohongshu-cli)
-  - 参考其安装方式、登录方式以及小红书搜索接入方式
-
-## 获取 API 密钥
-
-部署前建议先准备以下 API 密钥：
-
-- LLM 的 API Key
-  - 例如 OpenAI、DeepSeek 或其他兼容提供商
-- 高德地图 Web 服务 Key
-  - 访问 [https://console.amap.com/](https://console.amap.com/) 注册并创建应用
-- Unsplash Access Key
-  - 访问 [https://unsplash.com/developers](https://unsplash.com/developers) 注册并创建应用
-
-可选但推荐准备：
-
-- 高德地图 Web JS Key
-  - 前端地图展示需要使用
-- 小红书 CLI 登录态
-  - 如果要启用小红书搜索和参考来源，需要先完成登录
+- Vue 3
+- TypeScript
+- Vite
+- Ant Design Vue
+- 高德地图 JS API
 
 ## 项目结构
 
@@ -160,72 +193,42 @@ flowchart LR
 helloagents-trip-planner/
 ├── backend/
 │   ├── app/
-│   │   ├── agents/
+│   │   ├── graph/
+│   │   │   ├── state.py
+│   │   │   └── trip_planner_graph.py
 │   │   ├── api/
-│   │   ├── data/
 │   │   ├── models/
 │   │   └── services/
+│   ├── tests/
 │   ├── .env.example
 │   ├── requirements.txt
 │   └── run.py
 ├── frontend/
 │   ├── src/
-│   │   ├── services/
-│   │   ├── types/
-│   │   └── views/
 │   ├── .env.example
-│   ├── package.json
-│   └── vite.config.ts
-└── README.md
+│   └── package.json
+├── scripts/
+│   └── benchmark_parallel_context.py
+└── README_ZH.md
 ```
 
-## 本地部署示例
+## 配置
 
-### 1. 前置条件
-
-- Python 3.10+
-- Node.js 16+
-- 高德 API Key
-- 大模型 API Key
-- 如果启用小红书搜索，需要先完成 Xiaohongshu CLI 登录
-
-### 2. 安装小红书 CLI
-
-使用 `uv`：
+复制示例配置：
 
 ```bash
-uv tool install xiaohongshu-cli
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
 ```
 
-或者使用 `pipx`：
-
-```bash
-pipx install xiaohongshu-cli
-```
-
-登录：
-
-```bash
-xhs login --qrcode
-```
-
-### 3. 后端配置
-
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-```
-
-后端 `.env` 示例：
+后端关键变量：
 
 ```env
 AMAP_API_KEY=你的高德 Web Service Key
-LLM_API_KEY=你的大模型 API Key
+LLM_API_KEY=你的模型 API Key
 LLM_BASE_URL=https://api.openai.com/v1
 LLM_MODEL_ID=gpt-4o-mini
+LLM_TIMEOUT=120
 UNSPLASH_ACCESS_KEY=你的 Unsplash Access Key
 UNSPLASH_SECRET_KEY=你的 Unsplash Secret Key
 XIAOHONGSHU_PROVIDER=xiaohongshu-cli
@@ -233,70 +236,91 @@ XIAOHONGSHU_RESULT_LIMIT=6
 XIAOHONGSHU_TIMEOUT_SECONDS=25
 HOST=0.0.0.0
 PORT=8000
-DEBUG=false
 ```
 
-启动后端：
-
-```bash
-python run.py
-```
-
-### 4. 前端配置
-
-```bash
-cd frontend
-npm install
-cp .env.example .env
-```
-
-前端 `.env` 示例：
+前端：
 
 ```env
 VITE_API_BASE_URL=http://localhost:8000
 VITE_AMAP_WEB_JS_KEY=你的高德 Web JS Key
 ```
 
-启动前端：
+小红书为可选能力：
 
 ```bash
+uv tool install xiaohongshu-cli
+xhs login --qrcode
+```
+
+未安装或未登录时，图会记录降级信息并继续生成旅行计划。
+
+## 本地运行
+
+后端：
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python run.py
+```
+
+前端：
+
+```bash
+cd frontend
+npm install
 npm run dev
 ```
 
-打开：
+访问：
 
-```text
-http://localhost:5173
+- 前端：<http://localhost:5173>
+- 后端：<http://localhost:8000>
+- Swagger：<http://localhost:8000/docs>
+
+## 测试与构建
+
+```bash
+cd backend
+python -m pytest -q
 ```
 
-## 主要使用流程
+测试覆盖：
+
+- 四个上下文节点确实并发
+- fan-in 等待全部分支
+- SSE 事件协议兼容
+- JSON 校验失败进入修复分支
+
+前端生产构建：
+
+```bash
+cd frontend
+npm run build
+```
+
+## API
+
+- `POST /api/trip/plan`：等待完整 LangGraph 结果
+- `POST /api/trip/plan/stream`：SSE 流式进度、日志、文本块和结果
+- `GET /api/trip/health`：图编译状态
+- `GET /api/map/health`：高德 MCP Adapter 和工具发现状态
+- `POST /api/poi/recommendations`：地点推荐
+
+## 界面截图
+
+### 首页
+
+![首页](./docs/screenshots/home.png)
 
 ### 推荐探索
 
-- 按城市、偏好、预算、同行方式搜索
-- 支持 `local`、`xiaohongshu`、`hybrid` 三种模式切换
-- 推荐卡片可直接点击来源链接
+![推荐地点](./docs/screenshots/recommendations.png)
 
-### 首页灵感入口
+### 结果页
 
-- 浏览首页右侧热门目的地
-- 一键把推荐目的地带入主流程表单
+![结果页上半部分](./docs/screenshots/result-top.png)
 
-### 带溯源的行程生成
-
-- 结合地图上下文和小红书灵感生成旅行计划
-- 在生成过程中实时查看进度条、阶段更新和处理日志
-- 在结果页查看可点击的参考来源卡片
-- 直接跳转到原始小红书笔记
-
-## 说明
-
-- 本地 `.env`、缓存、数据库、构建产物、`node_modules` 已从 Git 中忽略。
-- 当 Unsplash 搜图失败时，后端会回退到小红书封面图，保证页面仍有可用图片。
-
-## 致谢
-
-- [datawhalechina/hello-agents](https://github.com/datawhalechina/hello-agents)
-- [jackwener/xiaohongshu-cli](https://github.com/jackwener/xiaohongshu-cli)
-- [sugarforever/amap-mcp-server](https://github.com/sugarforever/amap-mcp-server)
-- [高德开放平台](https://lbs.amap.com/)
+![结果页下半部分](./docs/screenshots/result-bottom.png)
